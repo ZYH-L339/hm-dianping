@@ -1,9 +1,12 @@
 package com.hmdp.controller;
 
 
+import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.ShopType;
 import com.hmdp.service.IShopTypeService;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,10 +28,34 @@ public class ShopTypeController {
     @Resource
     private IShopTypeService typeService;
 
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
+
     @GetMapping("list")
     public Result queryTypeList() {
-        List<ShopType> typeList = typeService
-                .query().orderByAsc("sort").list();
+        //1,定义redis key
+        String key="shop:type:list";
+
+        //2查询redis缓存
+        String json = stringRedisTemplate.opsForValue().get(key);
+        //判断缓存是否存在
+        if (StrUtil.isNotBlank(json)) {
+            //缓存命中，JSON转回对象集合，直接返回
+            List<ShopType> typeList= JSONUtil.toList(json,ShopType.class);
+            return Result.ok(typeList);
+
+        }
+
+        //3，缓存未命中，查询数据库
+        List<ShopType> typeList=typeService.query().orderByAsc("sort").list();
+        //4，数据库查询结果写入redis，设置过期时间30分钟
+        String jsonStr=JSONUtil.toJsonStr(typeList);
+        stringRedisTemplate.opsForValue().set(key,jsonStr);
+
+        //5，返回数据
         return Result.ok(typeList);
+
+
+
     }
 }
