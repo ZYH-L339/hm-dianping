@@ -9,6 +9,7 @@ import com.hmdp.entity.Shop;
 import com.hmdp.mapper.ShopMapper;
 import com.hmdp.service.IShopService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.hmdp.utils.CacheClient;
 import com.hmdp.utils.RedisConstants;
 import com.hmdp.utils.RedisData;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,19 +39,23 @@ import static com.hmdp.utils.RedisConstants.*;
 public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IShopService {
         @Resource
         private StringRedisTemplate stringRedisTemplate;
-    @Autowired
-    private RedisTemplate<Object, Object> redisTemplate;
+
+        @Resource
+        private CacheClient cacheClient;
+
 
     @Override
         public Result queryById(Long id){
             //缓存穿透
-            //Shop shop=queryWithPassThrough(id);
+            //Shop shop=cacheClient
+            //        .queryWithPassThrough(CACHE_SHOP_KEY,id,Shop.class,this::getById,CACHE_SHOP_TTL,TimeUnit.MINUTES);
 
             //互斥锁解决缓存击穿
             //Shop shop = queryWithMutex(id);
 
             //逻辑过期解决缓存击穿
-            Shop shop = queryWithLogicalExpire(id);
+            Shop shop = cacheClient
+                    .queryWithLogicalExpire(CACHE_SHOP_KEY,id,Shop.class,this::getById,20L,TimeUnit.SECONDS);
             if (shop==null) {
             return Result.fail("店铺不存在！");
              }
@@ -66,7 +71,8 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
 
     private static final ExecutorService CACHE_REBUILD_EXECUTOR= Executors.newFixedThreadPool(10);
 
-    public Shop queryWithLogicalExpire(Long id){
+    //防止缓存击穿
+    /*public Shop queryWithLogicalExpire(Long id){
         String key=CACHE_SHOP_KEY + id;
         //1，从redis查询商铺缓存
         String shopJson = stringRedisTemplate.opsForValue().get(key);
@@ -107,9 +113,9 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
         }
         //6.4.返回过期的商铺信息
         return shop;
-    }
+    }*/
 
-    public Shop queryWithMutex(Long id){
+    /*public Shop queryWithMutex(Long id){
         String key=CACHE_SHOP_KEY + id;
         //1，从redis查询商铺缓存
         String shopJson = stringRedisTemplate.opsForValue().get(key);
@@ -162,10 +168,10 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
 
         //8，返回
         return shop;
-    }
+    }*/
 
         //防止缓存穿透的代码
-        public Shop queryWithPassThrough(Long id){
+      /*  public Shop queryWithPassThrough(Long id){
             String key=CACHE_SHOP_KEY + id;
             //1，从redis查询商铺缓存
             String shopJson = stringRedisTemplate.opsForValue().get(key);
@@ -196,19 +202,20 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
             //7，返回
             return shop;
         }
+        */
 
-        //尝试获取锁
-        private boolean tryLock(String key){
-            Boolean flag = stringRedisTemplate.opsForValue().setIfAbsent(key, "1", 10, TimeUnit.SECONDS);
-            return BooleanUtil.isTrue(flag);//直接返回flag的话会自动拆箱，可能会出现空指针的情况，所以借用工具
-        }
+     /* //尝试获取锁
+       private boolean tryLock(String key){
+           Boolean flag = stringRedisTemplate.opsForValue().setIfAbsent(key, "1", 10, TimeUnit.SECONDS);
+           return BooleanUtil.isTrue(flag);//直接返回flag的话会自动拆箱，可能会出现空指针的情况，所以借用工具
+       }
 
-        //释放锁
-        private void unlock(String key) {
+       //释放锁
+       private void unlock(String key) {
         stringRedisTemplate.delete(key);
-        }
+        }*/
 
-
+/*
         public   void saveShop2Redis(Long id,Long expireSeconds) throws InterruptedException {
             //1,查询店铺数据
             Shop shop=getById(id);
@@ -220,7 +227,7 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
             redisData.setExpireTime(LocalDateTime.now().plusSeconds(expireSeconds));
             //3，写入redis
             stringRedisTemplate.opsForValue().set(CACHE_SHOP_KEY+id,JSONUtil.toJsonStr(redisData));
-        }
+        }*/
     @Override
     @Transactional
     public Result update(Shop shop) {
